@@ -1,0 +1,72 @@
+{
+    "$schema": "https://unpkg.com/knip@latest/schema.json",
+    "rules": {
+        "exports": "warn"
+    },
+    "workspaces": {
+        ".": {
+            "entry": [
+                "corpSetup/*/run.js"
+            ],
+            "project": [
+                "corpSetup/**/*.{js,cjs,mjs}",
+                "util/**/*.{js,cjs,mjs}",
+                "!corpSetup/AwsEntraSso/wait_metadata_ready.mjs",
+                "!corpSetup/CloudFront/source/rewriteHeaderLambdaEdge/**",
+                "!util/envSetup.cjs"
+            ],
+            "ignoreBinaries": [
+                "terraform"
+            ]
+        },
+        "corpSetup/CloudFront/source/authGuardLambdaEdge": {
+            "project": [
+                "**/*.{js,mjs,cjs}"
+            ],
+            "ignoreUnresolved": [
+                "./config.mjs"
+            ]
+        },
+        "corpSetup/CloudFront/source/loginApp": {
+            "project": [
+                "src/**/*.{ts,tsx,js,jsx}",
+                "!src/App copy.tsx"
+            ]
+        },
+        "selfService/web": {
+            "project": [
+                "access-pass-src/**/*.{ts,tsx,js,jsx}",
+                "!access-pass-src/api/**",
+                "!access-pass-src/config/awsConfig.ts",
+                "!access-pass-src/config/azureConfig.ts",
+                "!access-pass-src/config/planConfig.ts",
+                "!access-pass-src/logic/env.ts",
+                "!access-pass-src/logic/pipeline.ts",
+                "!access-pass-src/logic/pkce.ts",
+                "!access-pass-src/logic/plan.ts",
+                "!access-pass-src/logic/stage.ts",
+                "!access-pass-src/logic/variables.ts",
+                "!access-pass-src/cards/AzureAccessPassPanel.tsx",
+                "!access-pass-src/components/RestoreToast.tsx",
+                "!access-pass-src/components/SecretsCard.tsx",
+                "!access-pass-src/components/SessionOverlay.tsx",
+                "!access-pass-src/components/SummaryChip.tsx",
+                "!access-pass-src/components/VariablesCard.tsx"
+            ]
+        },
+        "zeninstallerPvt/ui": {
+            "entry": [
+                "corp-src/**/*.{test,spec}.{ts,tsx,js,jsx}",
+                "pwtests/**/*.{spec,setup}.{ts,mts}"
+            ],
+            "project": [
+                "corp-src/**/*.{ts,tsx,js,jsx}",
+                "pwtests/**/*.{ts,tsx,mts}",
+                "deploy/**/*.{js,cjs,mjs}",
+                "vite.config.ts",
+                "vitest.config.ts",
+                "eslint.config.js"
+            ]
+        }
+    }
+}

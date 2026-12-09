@@ -1,0 +1,73 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: sans-serif;
+  background-color: var(--mui-palette-background-default, #f8fafc);
+  color: var(--mui-palette-text-primary, #0f172a);
+}
+
+:focus-visible {
+  outline: 2px solid var(--mui-palette-primary-light, #60a5fa);
+  outline-offset: 2px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mui-palette-primary-main, #2563eb) 12%, transparent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 1rem;
+  inset-inline-start: 1rem;
+  z-index: 1300;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  color: var(--mui-palette-text-primary, #0f172a);
+  background: var(--mui-palette-background-paper, #ffffff);
+  border: 2px solid var(--mui-palette-primary-main, #2563eb);
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+    box-shadow: none !important;
+    forced-color-adjust: auto;
+  }
+}
+
+:root[data-mask-sensitive="true"] [data-sensitive] {
+  filter: blur(5px);
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
