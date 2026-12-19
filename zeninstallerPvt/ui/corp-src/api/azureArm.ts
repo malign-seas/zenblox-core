@@ -682,7 +682,7 @@ export async function ensureAppInsights(
     body: JSON.stringify({
       location,
       kind: "web",
-      properties: { Application_Type: "web", WorkspaceResourceId: workspaceId },
+      properties: { Application_Type: "web", WorkspaceResourceId: workspaceId, DisableIpMasking: true },
     }),
   });
   return "created";

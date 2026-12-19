@@ -37,12 +37,10 @@
  *    - Examples: Deployment logs, created resource IDs, error details
  */
 
-import { useState, type ReactElement } from "react";
-import JsonView from "@uiw/react-json-view";
-import { darkTheme } from "@uiw/react-json-view/dark";
-import { lightTheme } from "@uiw/react-json-view/light";
-import { Box, Button, TextField, Typography } from "@mui/material";
-import { useColorScheme } from "@mui/material/styles";
+import { useState, type ReactElement, Component, type ReactNode } from "react";
+import { Box, Button, TextField, Typography, Alert } from "@mui/material";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import { alpha, useTheme } from "@mui/material/styles";
 import BaseCard, { type CardEntrypointProps } from "../../components/baseCard";
 import type { BaseCardContext, Lifecycle } from "../../components/useBaseCard";
 import CollapsiblePanel from "../../components/CollapsiblePanel/CollapsiblePanel";
@@ -50,6 +48,62 @@ import ViewLink from "../../components/ViewLink";
 import { canTransition } from "./stateMachine";
 import type { UseProtoCard } from "./useProtoCard";
 import { useProtoCard } from "./useProtoCard";
+import { borderHoverTint } from "../../config/styles";
+
+/**
+ * SECTION ERROR BOUNDARY
+ * ═════════════════════════════════════════════════════════════════
+ * React Error Boundary for card UI sections. Catches render errors,
+ * logs safe diagnostics, and displays user-friendly error UI.
+ * 
+ * Each section (PrerequisitesPanel, ActionContent, ResultsPanel)
+ * wraps its content with this boundary to isolate failures.
+ */
+interface SectionErrorBoundaryProps {
+  children: ReactNode;
+  section: string;
+  onError?: (error: Error) => void;
+}
+
+interface SectionErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+class SectionErrorBoundary extends Component<SectionErrorBoundaryProps, SectionErrorBoundaryState> {
+  constructor(props: SectionErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error): SectionErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error) {
+    // Log to console with safe diagnostics (no secrets)
+    console.error(`[ProtoCard ${this.props.section}]`, "Render error", {
+      section: this.props.section,
+      message: error.message,
+      stack: error.stack,
+    });
+    this.props.onError?.(error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Alert severity="error" sx={{ my: 2 }}>
+          <Typography variant="subtitle2">Error in {this.props.section}</Typography>
+          <Typography variant="caption" color="inherit">
+            {this.state.error?.message || "An unexpected error occurred"}
+          </Typography>
+        </Alert>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const lifecycleNodes: { lifecycle: Lifecycle; label: string; x: number; y: number }[] = [
   { lifecycle: "loading", label: "Loading", x: 100, y: 150 },
@@ -96,6 +150,69 @@ function Intro() {
 }
 
 /**
+ * RIBBON BUTTON: Example Refresh Button
+ * ═════════════════════════════════════════════════════════════════
+ * Ribbon buttons are JSX functions that:
+ * - Receive { dispatch, appContext } as props
+ * - Decide their own visibility based on card state
+ * - Handle their own click logic and styling
+ * - Are completely independent and reusable
+ *
+ * This example shows a Refresh button that:
+ * - Only shows when card is in "ready" or "action" lifecycle states
+ * - Resets card to "ready" state on click
+ * - Styled to match the ribbon design (secondary variant)
+ */
+function RefreshButton({ dispatch, appContext }: { dispatch?: any; appContext?: any }) {
+  const theme = useTheme();
+
+  // Decide visibility: only show for certain lifecycle states
+  const shouldShow = appContext?.cards?.proto_ribbon?.currentStatus === "ready"
+    || appContext?.cards?.proto_ribbon?.currentStatus === "action";
+
+  if (!shouldShow) return null;
+
+  return (
+    <Button
+      variant="outlined"
+      size="medium"
+      startIcon={<RefreshIcon />}
+      onClick={() => {
+        dispatch?.({ type: "transition", lifecycle: "ready" });
+      }}
+      sx={{
+        flexShrink: 0,
+        borderColor: "divider",
+        color: "text.secondary",
+        textTransform: "none",
+        "&:hover": {
+          borderColor: "divider",
+          color: "text.primary",
+          background: (theme) => borderHoverTint(theme.palette.divider, theme.vars.palette.background.paper),
+        },
+        "&.Mui-focusVisible, &.Mui-focusVisible:hover": {
+          background: "transparent",
+          boxShadow: "none",
+        },
+      }}
+    >
+      Refresh
+    </Button>
+  );
+}
+
+/**
+ * RIBBON BUTTON: Open External Site
+ * ═════════════════════════════════════════════════════════════════
+ * Ribbon button that opens an external link.
+ * - Always visible
+ * - Styled to match the ribbon design
+ */
+function OpenExternalSiteButton() {
+  return <ViewLink href="http://localhost" label="Open External Site" />;
+}
+
+/**
  * ACTION CONTENT COMPONENT
  *
  * Contains all user-driven actions: buttons, form inputs, inline triggers.
@@ -118,43 +235,55 @@ function Intro() {
  *   title={missingRole ? "Missing Contributor role" : ""}
  */
 function ActionContent({ baseCardContext, privateContext }: UseProtoCard) {
-  const { dispatch } = privateContext;
-  const state = { lifecycle: baseCardContext.lifecycle, baseCardContext };
+  const { dispatch, correlationId } = privateContext;
   const [outputMessage, setOutputMessage] = useState("");
 
   const handleAction = (lifecycle: Lifecycle) => {
-    dispatch({ type: "transition", lifecycle });
-    setOutputMessage(`Transitioned to ${lifecycle}`);
+    try {
+      dispatch({ type: "transition", lifecycle, correlationId });
+      setOutputMessage(`Transitioned to ${lifecycle}`);
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : "Unknown error";
+      dispatch({ type: "ui-error", error: errorMsg });
+      setOutputMessage("");
+    }
   };
 
   return (
-    <Box component="section" aria-label="Actions" sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <Typography variant="caption" color="text.secondary">
-        Simulated lifecycle actions (no real operations).
-      </Typography>
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-        {lifecycleNodes.map(({ lifecycle, label }) => {
-          const current = baseCardContext.lifecycle === lifecycle;
-          return (
-            <Button
-              key={lifecycle}
-              size="small"
-              variant={current ? "contained" : "outlined"}
-              aria-current={current ? "step" : undefined}
-              disabled={!canTransition(state, lifecycle)}
-              onClick={() => handleAction(lifecycle)}
-            >
-              {label}
-            </Button>
-          );
-        })}
-      </Box>
-      {outputMessage && (
-        <Typography variant="body2" color="success.main" role="status">
-          {outputMessage}
+    <SectionErrorBoundary section="ActionContent">
+      <Box component="section" aria-label="Actions" sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <Typography variant="caption" color="text.secondary">
+          Simulated lifecycle actions (no real operations).
         </Typography>
-      )}
-    </Box>
+        {privateContext.error && (
+          <Alert severity="error" onClose={() => dispatch({ type: "ui-error", error: "" })}>
+            {privateContext.error}
+          </Alert>
+        )}
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          {lifecycleNodes.map(({ lifecycle, label }) => {
+            const current = baseCardContext.lifecycle === lifecycle;
+            return (
+              <Button
+                key={lifecycle}
+                size="small"
+                variant={current ? "contained" : "outlined"}
+                aria-current={current ? "step" : undefined}
+                disabled={!canTransition(baseCardContext as any, lifecycle)}
+                onClick={() => handleAction(lifecycle)}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </Box>
+        {outputMessage && (
+          <Typography variant="body2" color="success.main" role="status">
+            {outputMessage}
+          </Typography>
+        )}
+      </Box>
+    </SectionErrorBoundary>
   );
 }
 
@@ -180,11 +309,11 @@ function ActionContent({ baseCardContext, privateContext }: UseProtoCard) {
  * - Resource details (belong in ResultsPanel)
  * - Operation output or run logs (belong in ResultsPanel)
  */
-function PrerequisitesPanel({ baseCardContext, privateContext }: UseProtoCard) {
-  const { appContext, dispatch } = privateContext;
+function PrerequisitesPanelContent({ baseCardContext, privateContext }: UseProtoCard) {
+  const { dispatch, correlationId } = privateContext;
   const state = { lifecycle: baseCardContext.lifecycle, baseCardContext };
   const lifecycle = baseCardContext.lifecycle;
-  const registeredCards = Object.entries(appContext.cards)
+  const registeredCards = Object.entries(privateContext.appContext.cards)
     .filter(([cardId]) => cardId !== baseCardContext.cardId)
     .map(([cardId, card]) => ({
       id: cardId as BaseCardContext["cardId"],
@@ -196,46 +325,56 @@ function PrerequisitesPanel({ baseCardContext, privateContext }: UseProtoCard) {
     setPanel({ lifecycle, open: lifecycle === "ready" });
   }
 
-  return (
-    <CollapsiblePanel label="Prerequisites" id="proto-card-prerequisites" open={panel.open} onToggle={() => setPanel((value) => ({ ...value, open: !value.open }))}>
-      {/* ============================================================
-          START PREREQUISITES PANEL CONTENT HERE
-          ============================================================ */}
+  const handlePrerequisiteChange = (index: number, value: string) => {
+    try {
+      dispatch({
+        type: "card-prerequisite",
+        index: index as 0 | 1,
+        cardId: value as BaseCardContext["prerequisiteIds"][number],
+        correlationId,
+      });
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : "Failed to update prerequisite";
+      console.error("[ProtoCard Prerequisites]", errorMsg, { correlationId, index, value });
+      dispatch({ type: "ui-error", error: errorMsg });
+    }
+  };
 
-      <Typography role="status" sx={{ mb: 1 }}>
-        Lifecycle: {baseCardContext.lifecycle}
-      </Typography>
-      <Typography sx={{ mb: 1 }}>
-        Select cards to set them as prerequisites for this card. Blocked and ready follow prerequisite checks automatically.
-      </Typography>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-        {([0, 1] as const).map((index) => (
-          <TextField
-            key={index}
-            select
-            SelectProps={{ native: true }}
-            slotProps={{ inputLabel: { shrink: true } }}
-            label={`Prerequisite card ${index + 1}`}
-            value={baseCardContext.prerequisiteIds[index]}
-            onChange={(event) => dispatch({
-              type: "card-prerequisite",
-              index,
-              cardId: event.target.value as BaseCardContext["prerequisiteIds"][number],
-            })}
-            size="small"
-          >
-            <option value="">No prerequisite</option>
-            {registeredCards.map(({ id, label }) => (
-              <option key={id} value={id}>{label}</option>
-            ))}
-          </TextField>
-        ))}
-      </Box>
-      {/* ============================================================
-          END PREREQUISITES PANEL CONTENT HERE
-          ============================================================ */}
-    </CollapsiblePanel>
+  return (
+    <SectionErrorBoundary section="Prerequisites">
+      <CollapsiblePanel label="Prerequisites" id="proto-card-prerequisites" open={panel.open} onToggle={() => setPanel((value) => ({ ...value, open: !value.open }))}>
+        <Typography role="status" sx={{ mb: 1 }}>
+          Lifecycle: {baseCardContext.lifecycle}
+        </Typography>
+        <Typography sx={{ mb: 1 }}>
+          Select cards to set them as prerequisites for this card. Blocked and ready follow prerequisite checks automatically.
+        </Typography>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
+          {([0, 1] as const).map((index) => (
+            <TextField
+              key={index}
+              select
+              SelectProps={{ native: true }}
+              slotProps={{ inputLabel: { shrink: true } }}
+              label={`Prerequisite card ${index + 1}`}
+              value={baseCardContext.prerequisiteIds[index]}
+              onChange={(event) => handlePrerequisiteChange(index, event.target.value)}
+              size="small"
+            >
+              <option value="">No prerequisite</option>
+              {registeredCards.map(({ id, label }) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </TextField>
+          ))}
+        </Box>
+      </CollapsiblePanel>
+    </SectionErrorBoundary>
   );
+}
+
+function PrerequisitesPanel(props: UseProtoCard) {
+  return <PrerequisitesPanelContent {...props} />;
 }
 
 /**
@@ -256,15 +395,10 @@ function PrerequisitesPanel({ baseCardContext, privateContext }: UseProtoCard) {
  * - User can toggle open/close manually; preference resets with new lifecycle
  *
  * OUTPUT CONTENT:
- * - Format: Stack privateContext and baseCardContext beside appContext in collapsible JSON viewers.
- * - Private JSON excludes dispatch and the separately displayed AppContext snapshot.
- *   ProtoCard has no card-local data yet, so its private JSON is an empty object.
- * - Example: baseCardContext, appContext, privateContext.results
+ * - Replace the placeholder with action results.
  * - NEVER log sensitive data (secrets, tokens) even if privateContext contains them
  */
-function ResultsPanel({ baseCardContext, privateContext }: UseProtoCard) {
-  const { appContext } = privateContext;
-  const { mode, systemMode } = useColorScheme();
+function ResultsPanelContent({ baseCardContext, privateContext }: UseProtoCard) {
   const lifecycle = baseCardContext.lifecycle;
   const defaultOpen = lifecycle === "commit" || lifecycle === "complete" || lifecycle === "error";
   const [panel, setPanel] = useState({ lifecycle, open: defaultOpen });
@@ -272,56 +406,17 @@ function ResultsPanel({ baseCardContext, privateContext }: UseProtoCard) {
     setPanel({ lifecycle, open: defaultOpen });
   }
 
-  const contexts = [
-    { name: "privateContext", value: Object.fromEntries(Object.entries(privateContext).filter(([key]) => key !== "appContext" && key !== "dispatch")) },
-    { name: "baseCardContext", value: baseCardContext },
-    { name: "appContext", value: appContext },
-  ];
-
   return (
-    <CollapsiblePanel label="Results" id="proto-card-results" open={panel.open} onToggle={() => setPanel((value) => ({ ...value, open: !value.open }))}>
-      {/* ============================================================
-          START RESULTS PANEL CONTENT HERE
-          ============================================================ */}
-      <Box sx={{ overflowX: "auto" }}>
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", minWidth: 540, gap: 2 }}>
-          {[contexts.slice(0, 2), contexts.slice(2)].map((column, index) => (
-            <Box key={index} sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              {column.map(({ name, value }) => (
-                <Box key={name} role="region" aria-label={`${name} JSON`} sx={{ minWidth: 0 }}>
-                  <Typography component="h4" sx={{ fontWeight: 600, mb: 1 }}>{name}</Typography>
-                  <Box sx={{ p: 1, border: 1, borderColor: "divider", borderRadius: 1, overflow: "auto", typography: "caption" }}>
-                    <JsonView
-                      value={JSON.parse(JSON.stringify(value))}
-                      collapsed={1}
-                      displayDataTypes={false}
-                      shortenTextAfterLength={0}
-                      style={{ ...((mode === "system" ? systemMode : mode) === "light" ? lightTheme : darkTheme), backgroundColor: "transparent" }}
-                    >
-                      <JsonView.Arrow
-                        role="button"
-                        tabIndex={0}
-                        aria-label="Toggle JSON node"
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            event.currentTarget.click();
-                          }
-                        }}
-                      />
-                    </JsonView>
-                  </Box>
-                </Box>
-              ))}
-            </Box>
-          ))}
-        </Box>
-      </Box>
-      {/* ============================================================
-          END RESULTS PANEL CONTENT HERE
-          ============================================================ */}
-    </CollapsiblePanel>
+    <SectionErrorBoundary section="Results">
+      <CollapsiblePanel label="Results" id="proto-card-results" open={panel.open} onToggle={() => setPanel((value) => ({ ...value, open: !value.open }))}>
+        <Typography>Results will be shown here...</Typography>
+      </CollapsiblePanel>
+    </SectionErrorBoundary>
   );
+}
+
+function ResultsPanel(props: UseProtoCard) {
+  return <ResultsPanelContent {...props} />;
 }
 
 /**
@@ -384,12 +479,21 @@ function CardContentMain({ baseCardContext, privateContext }: UseProtoCard) {
  */
 function CardEntrypoint({ appCtx }: CardEntrypointProps): ReactElement {
   const cardHook = useProtoCard(appCtx);
+  const { dispatch } = cardHook.privateContext;
+  const { appContext } = cardHook.privateContext;
+
   return (
     <BaseCard
       baseCardContext={cardHook.baseCardContext}
-      appContext={cardHook.privateContext.appContext}
+      appContext={appContext}
+      privateContext={cardHook.privateContext}
       blockedIntro={<Intro />}
-      action={<ViewLink href="http://localhost" label="Open External Site" />}
+      ribbonButtonsPanel={
+        <>
+          <RefreshButton dispatch={dispatch} appContext={appContext} />
+          <OpenExternalSiteButton />
+        </>
+      }
     >
       <CardContentMain baseCardContext={cardHook.baseCardContext} privateContext={cardHook.privateContext} />
     </BaseCard>

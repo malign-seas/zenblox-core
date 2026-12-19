@@ -66,7 +66,7 @@ function CardContentMain({ baseCardContext, privateContext }: UsePawImageV2) {
             Deploy and Re-deploy are disabled because the existing PAW gallery resource group or package
             storage account is in {galleryLocationCheck.actualLocation}, but the current configuration uses
             {` ${galleryLocationCheck.configuredLocation}`}. Azure storage account names are globally unique.
-            Delete the {galleryLocationCheck.resourceGroupName} resource group, wait for deletion to finish, then return here and re-deploy the PAW Image Gallery card.
+            Delete the {galleryLocationCheck.resourceGroupName} resource group, wait for deletion to finish, then return here and redeploy the Paw Image Gallery card.
           </Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1 }}>
             <ExternalLink href={resourceGroupUrl} label={`Open ${galleryLocationCheck.resourceGroupName} resource group in the Azure portal`}>
@@ -112,7 +112,7 @@ function CardContentMain({ baseCardContext, privateContext }: UsePawImageV2) {
 function CardEntrypoint({ appCtx }: CardEntrypointProps): ReactElement {
   const card = usePawImageV2(appCtx);
   return (
-    <BaseCard baseCardContext={card.baseCardContext} appContext={card.privateContext.appContext} blockedIntro={<Intro />}
+    <BaseCard baseCardContext={card.baseCardContext} appContext={card.privateContext.appContext} privateContext={card.privateContext} blockedIntro={<Intro />}
       action={<Action privateContext={card.privateContext} />}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <CardContentMain baseCardContext={card.baseCardContext} privateContext={card.privateContext} />
